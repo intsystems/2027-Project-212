@@ -1,62 +1,784 @@
-% Восстановлено по intro.pdf. Компилятор: pdfLaTeX с поддержкой кириллицы.
+% !TeX program = pdflatex
 \documentclass[11pt,a4paper]{article}
 \usepackage[margin=20mm]{geometry}
 \usepackage[T2A]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage[russian]{babel}
-\usepackage{amsmath}
+\usepackage[english,russian]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,tikz}
+\graphicspath{{./}{figures/}}
+\newcommand{\timegraph}[1]{%
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[anchor=south west,inner sep=0] at (0,0) {\includegraphics[width=5.15cm]{#1}};
+\foreach \xx/\tt in {0.371/{t-2},2.538/{t-1},4.697/{t}} {
+\node[font=\small] at (\xx,5.23) {$\tt$};
+}
+\foreach \yy/\nn in {4.697/{back\_x},3.824/{back\_y},2.951/{back\_z},2.077/{thigh\_x},1.195/{thigh\_y},0.321/{thigh\_z}} {
+\node[anchor=east,font=\footnotesize] at (-0.06,\yy) {\nn};
+}
+\end{tikzpicture}%
+}
 \usepackage[hidelinks]{hyperref}
 \setlength{\parindent}{1.3em}
 \setlength{\emergencystretch}{4em}
 \pagestyle{plain}
-
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\Var}{Var}
 \begin{document}
 \begin{center}
-{\Large\bfseries Устойчивость причинно-следственного графа связей между сигналами акселерометров при смене вида движения\par}
+{\Large\bfseries Классификация движения по причинно-следственным графам сигналов акселерометров\par}
 \smallskip
 Григорий Новичков
 \end{center}
 
 \begin{abstract}
-Мы исследуем устойчивость структуры графа, восстановленного по короткому фрагменту многомерного временного ряда. На данных из HARTH мы сравниваем графы сигналов акселерометров внутри одного вида движения и между разными видами. Для одного участника среднее сходство графов внутри одной активности оказалось выше, чем между другими активностями, у всех трёх методов. Мы хотим проверить можно ли по смене причинно-следственного графа понять, что поменялся вид деятельности.
+Мы исследуем, можно ли отличить ходьбу от бега по тому как связаны между собой сигналы акселерометров на пояснице и бедре. Для каждого 20-секундного окна из набора HARTH восстанавливаем граф зависимостей между шестью каналами. Хочется понять правда ли у разных процеccов причинно-следственные графы устроены по-разному? И можно ли это использовать в качестве признака для классификации движений?
 \end{abstract}
 
-\noindent\textbf{Ключевые слова:} многомерный временной ряд, причинно-следственный граф, устойчивость, акселерометр, точка разладки.
+\noindent\textbf{Ключевые слова:} многомерный временной ряд, причинно-следственный граф, устойчивость графа, акселерометр, классификация.
 
 \smallskip
-\noindent\textbf{Основные положения}
+\noindent\textbf{Основные шаги}
 \begin{enumerate}
 \setlength{\itemsep}{0pt}
-\item Вид движения рассматривается как тип многомерного временного ряда.
-\item Устойчивость структуры будем измеряеть по постоянству направленных рёбер с учётом лага.
-\item Сходство графов оценивается отдельно для пар окон одного и разных режимов.
+\item Каждому окну временного ряда сопоставляем причинно-следственный граф связей между каналами двух акселерометров.
+\item При помощи алгоритма DIRECTLINGAM (и DYNOTEARS, и PCMCIA+) будем восстанавливать причинно-следственный граф по временным рядам.
+\item Вид движения определяем по метке ближайшего графа из обучающей выборки.
 \end{enumerate}
 
 \section{Введение}
-При ходьбе и беге движения бедра и корпуса согласованы, хотя ускорение меняются от шага к шагу. Было бы интересно понять какие связи между сигналами двух датчиков сохраняются при повторении одного движения и какие меняются при переходе к другому.
+При ходьбе и беге движения корпуса и бедра согласованы. Человек идёт с некоторой постоянной скоростью, движения в бедрах и пояснице регистрируют датчики. У нас возник вопрос, какие связи между сигналами сохраняются при повторении движения и какие меняются, когда человек переходит с шага на бег.
 
-Вершинами бесконечного графа по времени служат каналы акселерометров в моменты $t$, $t-1$ и $t-2$. Ребро $X^i_{t-\tau}\to X^j_t$ означает направленную связь с лагом $\tau$, оценённую по данным. Для ходьбы ожидается, что часть связей между осями бедра и корпуса будет повторяться в разных окнах с тем же направлением и лагом. Для бега ожидается свой набор повторяющихся связей, который может частично совпадать с набором для ходьбы. Физическая причинность этих связей до конца неизвестна.
+Возможно изменение ускорения бедра вдоль одной оси помогает предсказать ускорение вдоль другой оси через два отсчёта. Если такая связь регулярно встречается при ходьбе и редко появляется при беге, её потом можно будет использовать как признак ходьбы. Чтобы учитывать все такие связи, будем рисовать сразу веcь причинно-следственный граф.
 
-\textbf{Цель эксперимента} --- проверить, выше ли сходство графов для двух окон одного вида движения, чем для окон разных видов. При выполнении этого условия снижение сходства графов в окнах можно использовать как признак точки разладки.
+\textbf{Гипотеза исследования.} У графов отрезков одного вида движения будет намного больше сходств, чем у графов отрезков движений разных видов. Причем именно движения на отрезках одного вида могут различаться (иметь другие ускорения, разные скорости и тд). Это нам не важно.
+
+\section{Постановка задачи}
+Два трёхосевых акселерометра измеряют ускорение вдоль осей $x$, $y$ и $z$. Нам даны 500 наблюдений интервалов по 20 секунд, по каждому из шести каналов. Объектом классификации служит матрица $X\in\mathbb R^{500\times 6}$, строки которой соответствуют моментам времени, а столбцы~--- каналам датчиков.
+
+По размеченным окнам $\{(X_i,y_i)\}_{i=1}^{n}$, где $y_i\in\{\text{ходьба},\text{бег}\}$, мы хотим построить правило $\widehat y=f(X)$, определяющее вид движения по записи нового участника. Для этого сначала восстанавливаем граф $G(X)$, а затем сравниваем его с графами размеченных окон.
 
 \newpage
-\section{Данные и результаты}
-Использована запись участника S017 из набора \href{https://archive.ics.uci.edu/dataset/779/harth}{HARTH}. Два трёхосевых акселерометра на пояснице и бедре дают шесть каналов. После снижения частоты с 50 до 25~Гц из непрерывных участков с одной меткой выбраны по четыре непересекающихся окна длиной 20~с для ходьбы, бега, подъёма по лестнице и езды на велосипеде сидя. Всего получено 16 окон по 500 отсчётов.
+\section{Восстановление графа зависимостей}
 
-В каждом окне каналы стандартизованы, графы восстановлены методами VARLiNGAM, PCMCI+ и DYNOTEARS с максимальным лагом 2 (80~мс). При сравнении учитываются направленные связи между разными каналами с модулем оценки не менее $0{,}3$. Рёбра совпадают, если совпадают источник, приёмник и лаг. Для множеств рёбер $E_i, E_j$ сходство равно $J_{ij}=|E_i\cap E_j|/|E_i\cup E_j|$, а для двух пустых множеств в расчёте принято $J_{ij}=1$.
+Давайте вообще для начала поймем что же такое причинно-следственный граф.
+
+\subsection{Причинно-следственный граф}
+
+Вершины графа --- случайные величины. Пусть
+\[
+    V = f_V(U,Z,\varepsilon_V),
+\]
+где $Z$ --- остальные входные переменные, 
+$\varepsilon_V$ --- шум.
+
+Проводим ребро $U \to V$, если изменение $U$ при фиксированных
+$Z$ и $\varepsilon_V$ может изменить $V$.
+
+\[
+\begin{gathered}
+    U \to V
+    \\[4pt]
+    \Updownarrow
+    \\[4pt]
+    \exists\, u \neq u',\, z,\, e :
+    \\[4pt]
+    f_V(u,z,e) \neq f_V(u',z,e).
+\end{gathered}
+\]
+
+\medskip
+\noindent\textbf{Пример.}
+Пусть $a,b,c \neq 0$, а шумы независимы и негауссовские.
+
+\bigskip
+
+\noindent
+\begin{minipage}[c]{0.55\textwidth}
+\[
+\begin{cases}
+    X_t = aX_{t-1} + \varepsilon_t^X,
+    \\[12pt]
+    Y_t = bX_{t-1} + cY_{t-1} + \varepsilon_t^Y.
+\end{cases}
+\]
+\end{minipage}
+\hfill
+\begin{minipage}[c]{0.42\textwidth}
+\centering
+\begin{tikzpicture}[
+    vertex/.style={
+        circle,
+        draw=blue!60!black,
+        fill=blue!5,
+        minimum size=1.15cm,
+        inner sep=2pt,
+        thick
+    },
+    edge/.style={
+        ->,
+        >=stealth,
+        thick,
+        blue!70!black
+    }
+]
+
+\node[vertex] (X1) at (0,2.5) {$X_{t-1}$};
+\node[vertex] (X2) at (4,2.5) {$X_t$};
+
+\node[vertex] (Y1) at (0,0) {$Y_{t-1}$};
+\node[vertex] (Y2) at (4,0) {$Y_t$};
+
+\draw[edge] (X1) -- node[above] {$a$} (X2);
+
+\draw[edge] (X1) -- node[above right] {$b$} (Y2);
+
+\draw[edge] (Y1) -- node[below] {$c$} (Y2);
+
+\end{tikzpicture}
+\end{minipage}
+
+\bigskip
+
+Для многомерного временного ряда каждая вершина
+задаётся переменной и моментом времени.
+Ребру $X_{t-\tau}^i \to X_t^j$ соответствует
+направленная связь с лагом $\tau$. Кстати у такой системы из примеры есть обобщение...
+
+\subsection{Модель LiNGAM}
+
+В модели LiNGAM каждая переменная $X_i$
+представляется в виде линейной комбинации других
+переменных и негауссовского шума $\varepsilon_i$.
+
+\[
+    X_i = \sum_{j \neq i} b_{ij} X_j + \varepsilon_i.
+\]
+
+В матрице коэффициентов $B = (b_{ij})$ каждому ненулевому
+элементу соответствует направленное ребро
+\[
+    b_{ij} \neq 0
+    \quad \Longleftrightarrow \quad
+    X_j \to X_i.
+\]
+
+\medskip
+\noindent\textbf{Основные предположения модели}
+\begin{itemize}
+    \item Причинно-следственный граф ацикличен.
+    
+    \item Отсутствуют скрытые общие причины.
+    
+    \item Шумы $\varepsilon_i$ взаимно независимы,
+    негауссовские и имеют конечные положительные дисперсии
+    \[
+        0 < \operatorname{Var}(\varepsilon_i) < \infty.
+    \]
+\end{itemize}
+
+Давайте разберемся как устроен DIRECTLINGAM и почему же он восстанавливает причинно-следственный граф.
+
+\subsection{DirectLiNGAM}
+
+После центрирования данных, глобально алгоритм
+можно разбить на два основных шага:
+
+\begin{enumerate}
+    \item \textbf{Топологическая сортировка.}
+    Находим порядок переменных, в котором каждый родитель
+    стоит раньше своих потомков.
+    \item \textbf{Построение рёбер.}
+    Определяем, какие из предшествующих вершин являются
+    родителями каждой переменной, и оцениваем веса рёбер.
+\end{enumerate}
+
+\medskip
+\noindent\textbf{Шаг 0. Центрирование}
+
+Из каждого наблюдения вычитаем выборочное среднее
+соответствующей переменной:
+\[
+    X_i \leftarrow X_i - \overline X_i,
+    \qquad i=1,\ldots,p.
+\]
+
+\medskip
+\noindent\textbf{Шаг 1. Топологическая сортировка}
+
+Сначала найдём корень графа~--- вершину без входящих рёбер. Для этого по очереди рассмотрим каждую переменную $X_j$ в качестве
+кандидата на роль корня.
+
+Для каждого $i\ne j$ построим линейную регрессию $X_i$ на $X_j$
+и вычислим её остаток:
+\[
+\begin{aligned}
+    \beta_{ij} &= \frac{\Cov(X_i,X_j)}{\Var(X_j)}, \\[6pt]
+    r_i^{(j)} &= X_i-\beta_{ij}X_j.
+\end{aligned}
+\]
+
+По построению остаток некоррелирован с $X_j$ при любом выборе $j$.
+Особенность корня в том, что он независим от каждого из остатков.
+Чтобы проверить это свойство, вычислим сумму взаимных информаций
+\[
+    S(j)=\sum_{i\ne j} I\bigl(X_j\,;r_i^{(j)}\bigr).
+\]
+
+В модели LiNGAM выполняется критерий
+\[
+    \boxed{S(j)=0 \quad\Longleftrightarrow\quad
+    X_j\text{ является корнем графа}.}
+\]
+
+Будем каждый раз выбирать вершину с минимальной оценкой
+$S(j)$. В работе~\cite{direct} для оценки зависимости
+используется ядерная мера.
+
+Добавляем выбранную вершину в конец строящегося порядка
+и удаляем её из рассмотрения. Каждую оставшуюся переменную
+$X_i$ заменяем остатком $r_i^{(j)}$ и повторяем поиск корня,
+пока не упорядочим все вершины.
+
+\bigskip
+\noindent\textbf{Шаг 2. Построение рёбер}
+
+Вернёмся к исходным центрированным данным.
+Обозначим через $P_i$ множество индексов всех переменных,
+которые стоят раньше $X_i$ в найденном порядке.
+Для каждой вершины с непустым $P_i$ строим регрессию
+\[
+    X_i=\sum_{j\in P_i} b_{ij}X_j+\varepsilon_i.
+\]
+
+После отбора переменных проводим ребро для каждого
+ненулевого коэффициента:
+\[
+    \boxed{\widehat b_{ij}\ne 0
+    \quad\Longrightarrow\quad
+    X_j\xrightarrow{\ \widehat b_{ij}\ }X_i.}
+\]
+
+
+\newpage
+\subsection{Почему алгоритм находит топологический порядок}
+
+\textbf{Лемма 1.} В модели LiNGAM переменная $X_j$ является корнем тогда и только тогда, когда $S(j)=0$.
+
+\textit{Доказательство.} Пусть $X_j$~--- корень. Тогда $X_j=\varepsilon_j$. Из ацикличности следует, что каждую переменную можно представить в виде линейной комбинации шумов. Запишем $X_i=a_{ij}\varepsilon_j+\sum_{k\ne j}a_{ik}\varepsilon_k$. Из независимости шумов получаем $\beta_{ij}=a_{ij}$, откуда
+\[
+r_i^{(j)}=\sum_{k\ne j}a_{ik}\varepsilon_k.
+\]
+Все эти остатки независимы от $\varepsilon_j$, поэтому $S(j)=0$.
+
+Пусть теперь у $X_j$ есть родители. Обозначим через $L_j=\sum_{i\ne j}b_{ji}X_i$ их суммарный вклад. Так как $X_j=L_j+\varepsilon_j$ и $L_j$ независим от $\varepsilon_j$, имеем
+\[
+\sum_{i\ne j}b_{ji}\Cov(X_i,X_j)=\Cov(L_j,X_j)=\Var(L_j)>0.
+\]
+Последнее неравенство верно из невырожденности ковариационной матрицы переменных. Действительно, $\mathbf X=(I-B)^{-1}\boldsymbol\varepsilon$, а дисперсии всех независимых шумов положительны. Значит, найдётся родитель $X_i$ с $\beta_{ij}\ne0$.
+
+В силу ацикличности $X_i$ не зависит от шума своего потомка $\varepsilon_j$. Поэтому в линейные формы $X_j$ и $r_i^{(j)}$ шум $\varepsilon_j$ входит с коэффициентами $1$ и $-\beta_{ij}$. По теореме Дармуа--Скитовича две линейные формы независимых случайных величин могут быть независимы, только если каждая величина, входящая в обе формы с ненулевыми коэффициентами, гауссовская. Шум $\varepsilon_j$ негауссовский, следовательно, $X_j$ и $r_i^{(j)}$ зависимы и $S(j)>0$. \hfill$\square$
+
+\medskip
+\noindent\textbf{Лемма 2.} После удаления корня $X_j$ остатки остальных переменных снова образуют модель LiNGAM с матрицей $B_{-j,-j}$, полученной удалением строки и столбца $j$.
+
+\textit{Доказательство.} Для $i\ne j$ возьмём ковариацию обеих частей уравнения для $X_i$ с $X_j=\varepsilon_j$ и разделим на $\Var(X_j)$. Тогда
+\[
+\beta_{ij}=b_{ij}+\sum_{k\ne j}b_{ik}\beta_{kj}.
+\]
+Вычитая $\beta_{ij}X_j$ из $X_i$ и подставляя это равенство, получаем
+\[
+r_i^{(j)}=\sum_{k\ne j}b_{ik}(X_k-\beta_{kj}X_j)+\varepsilon_i
+=\sum_{k\ne j}b_{ik}r_k^{(j)}+\varepsilon_i.
+\]
+Шумы оставшихся переменных не изменились, а граф по-прежнему ацикличен. \hfill$\square$
+
+\subsection{Пример DirectLiNGAM на трёх переменных}
+
+Пусть шумы независимы и негауссовские,
+$\mathbb{E}[\varepsilon_i]=0$,
+$\operatorname{Var}(\varepsilon_i)=1$.
+
+Рассмотрим следующую систему
+\[
+    Z=\varepsilon_Z, \qquad
+    Y=Z+\varepsilon_Y, \qquad
+    X=2Y+Z+\varepsilon_X.
+\]
+
+\bigskip
+
+\noindent
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+
+{\color{blue!65!black}
+\textbf{1. Проверяем $Z$}}
+
+\medskip
+
+\begin{tikzpicture}[
+    vertex/.style={
+        circle,
+        draw=gray,
+        fill=gray!10,
+        minimum size=0.9cm,
+        inner sep=2pt
+    },
+    root/.style={
+        circle,
+        draw=blue!70!black,
+        fill=blue!10,
+        very thick,
+        minimum size=0.9cm,
+        inner sep=2pt
+    },
+    edge/.style={
+        ->,
+        >=stealth,
+        thick
+    }
+]
+
+\node[root] (Z) at (0,0) {$Z$};
+\node[vertex] (Y) at (2,1.3) {$Y$};
+\node[vertex] (X) at (4,0) {$X$};
+
+\draw[edge,blue!70!black]
+    (Z) -- node[above left] {$1$} (Y);
+
+\draw[edge,blue!70!black]
+    (Z) -- node[below] {$1$} (X);
+
+\draw[edge]
+    (Y) -- node[above right] {$2$} (X);
+
+\end{tikzpicture}
+
+\medskip
+
+$\displaystyle
+    {\color{green!50!black} S(Z)=0}
+    \qquad
+    {\color{red!75!black} S(X),S(Y)>0}
+$
+
+\medskip
+
+\[
+\begin{aligned}
+    Y' &= Y-Z \\
+       &= \varepsilon_Y, \\[6pt]
+    X' &= X-3Z \\
+       &= 2\varepsilon_Y+\varepsilon_X.
+\end{aligned}
+\]
+
+\raggedright
+Оба остатка независимы от $Z$.
+У $X$ и $Y$ есть родители.
+
+\medskip
+
+\textbf{Выбираем $Z$.}
+
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+
+{\color{blue!65!black}
+\textbf{2. Повторяем на остатках}}
+
+\medskip
+
+\begin{tikzpicture}[
+    vertex/.style={
+        circle,
+        draw=gray,
+        fill=gray!10,
+        minimum size=0.9cm,
+        inner sep=2pt
+    },
+    root/.style={
+        circle,
+        draw=blue!70!black,
+        fill=blue!10,
+        very thick,
+        minimum size=0.9cm,
+        inner sep=2pt
+    },
+    edge/.style={
+        ->,
+        >=stealth,
+        thick
+    }
+]
+
+\path[use as bounding box]
+    (-0.5,-0.5) rectangle (3.5,1.8);
+
+\node[root] (Y) at (0,0.65) {$Y'$};
+\node[vertex] (X) at (3,0.65) {$X'$};
+
+\draw[edge,blue!70!black]
+    (Y) -- node[above] {$2$} (X);
+
+\end{tikzpicture}
+
+\medskip
+
+$\displaystyle
+    {\color{green!50!black} S(Y')=0}
+    \qquad
+    {\color{red!75!black} S(X')>0}
+$
+
+\medskip
+
+\[
+\begin{aligned}
+    r_{X'}^{(Y')} &= X'-2Y' \\
+        &= \varepsilon_X, \\[6pt]
+    r_{Y'}^{(X')} &= Y'-\frac{2}{5}X' \\
+        &= \frac{1}{5}
+        (\varepsilon_Y-2\varepsilon_X).
+\end{aligned}
+\]
+
+\raggedright
+Первый остаток независим от $Y'$.
+Второй остаток и $X'$ содержат общий
+негауссовский шум $\varepsilon_X$.
+
+\medskip
+
+\textbf{Выбираем $Y'$.}
+
+\end{minipage}
+
+\bigskip
+
+\noindent
+{\color{blue!65!black}\textbf{Итог.}}
+Получаем топологический порядок
+\[
+    \boxed{(Z,Y,X)}.
+\]
+
+Возвращаемся к исходным данным и при помощи
+МНК восстанавливаем веса рёбер.
 
 \begin{center}
-\begin{tabular}{lcc}
+\begin{tikzpicture}[
+    vertex/.style={
+        circle,
+        draw=blue!70!black,
+        fill=blue!5,
+        thick,
+        minimum size=1cm,
+        inner sep=2pt
+    },
+    edge/.style={
+        ->,
+        >=stealth,
+        thick,
+        blue!70!black
+    }
+]
+
+\node[vertex] (Z) at (0,0) {$Z$};
+\node[vertex] (Y) at (3,1.5) {$Y$};
+\node[vertex] (X) at (6,0) {$X$};
+
+\draw[edge]
+    (Z) -- node[above left] {$1$} (Y);
+
+\draw[edge]
+    (Y) -- node[above right] {$2$} (X);
+
+\draw[edge]
+    (Z) -- node[below] {$1$} (X);
+
+\end{tikzpicture}
+\end{center}
+
+\newpage
+Вернемся к временным рядам.
+\setlength{\intextsep}{7pt}
+\section{Вычислительный эксперимент}
+\subsection{Синтетические данные}
+Давайте убедимся что нам удаётся восстановить связи, если уравнения временного ряда известны. Рассмотрим три процесса с независимыми негауссовскими шумами:
+\[
+\begin{aligned}
+x_t&=0{,}7x_{t-1}+\varepsilon_t^x,\\
+y_t&=0{,}9x_{t-1}+0{,}5y_{t-2}+\varepsilon_t^y,\\
+z_t&=0{,}6z_{t-1}+0{,}8y_{t-2}-0{,}6x_{t-2}+\varepsilon_t^z.
+\end{aligned}
+\]
+На окне длиной 500 отсчётов (рис.~1) VARLiNGAM восстановил все шесть типов рёбер.
+
+\begin{figure}[!ht]
+\centering
+\begin{minipage}{.49\linewidth}\centering
+Заданный граф\par\smallskip
+\includegraphics[height=5.35cm]{synthetic_truth.png}
+\end{minipage}\hfill
+\begin{minipage}{.49\linewidth}\centering
+VARLiNGAM\par\smallskip
+\includegraphics[height=5.35cm]{synthetic_var_window500.png}
+\end{minipage}
+\caption{Заданные и восстановленные связи между тремя временными рядами. Красным показаны положительные коэффициенты, синим~--- отрицательные.}
+\end{figure}
+\subsection{Данные HARTH}
+Возьмем запись участника из набора \href{https://archive.ics.uci.edu/dataset/779/harth}{HARTH}~\cite{harth}. Для ходьбы, бега, подъёма по лестнице и езды на велосипеде сидя выбираем по четыре непересекающихся окна длиной 20~с. Каждое окно целиком лежит внутри участка с одной меткой. Всего получаем 16 окон по 500 отсчётов.
+
+На рис.~2 изображены четырёхсекундные фрагменты записей. При беге на обоих датчиках видны более резкие колебания ускорения, особенно вдоль оси $x$ поясницы.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=.78\linewidth]{harth_walk_run_signals.pdf}
+\caption{Сигналы двух акселерометров при ходьбе и беге. Цвет и тип линии соответствуют оси датчика. Ускорение выражено в единицах $g$.}
+\end{figure}
+\clearpage
+\subsection{Построение и сравнение графов}
+В каждом окне стандартизуем каналы и восстанавливаем графы тремя методами. Наряду с DIRECTLINGAM рассматриваем DYNOTEARS~\cite{notears,dyno} и PCMCI+~\cite{runge,pcmci}. DYNOTEARS и PCMCI+ это аналогичные алгоритмы, восстанавливающие причинно-следственные графы по временным рядам. DYNOTEARS оценивает веса связей, накладывая условие ацикличности на граф одновременных связей. PCMCI+ выявляет связи с помощью проверок условной независимости.
+
+На рис.~3 показаны графы для двух окон. Верхние три строки соответствуют осям датчика на пояснице, нижние три~--- осям датчика на бедре. Чтобы сравнить графы, фиксируем для каждого ребра оба канала и разность моментов времени.
+
+\begin{figure}[!ht]
+\centering
+\begin{minipage}{.49\linewidth}\centering
+Ходьба\par\smallskip
+\resizebox{.85\linewidth}{!}{\timegraph{harth_unrolled_dynotears_walk.png}}
+\end{minipage}\hfill
+\begin{minipage}{.49\linewidth}\centering
+Бег\par\smallskip
+\resizebox{.85\linewidth}{!}{\timegraph{harth_unrolled_dynotears_run.png}}
+\end{minipage}
+\end{figure}
+
+\subsection{Как же нам измерить сходство двух графов?}
+
+Обозначим через $E_i$ множество направленных рёбер
+между различными каналами в окне $i$, модуль веса
+которых не меньше $0{,}3$.
+
+Каждое ребро однозначно задаётся тройкой
+\[
+    X^a_{t-\tau} \to X^b_t
+    \quad \longleftrightarrow \quad
+    (a,b,\tau),
+    \qquad \tau \in \{0,1,2\}.
+\]
+
+Два ребра считаются одинаковыми, если совпадают
+их начало, конец и временной лаг.
+
+\medskip
+
+\noindent\textbf{Коэффициент Жаккара}
+
+Для оценки сходства двух графов будем использовать
+отношение числа общих рёбер к числу всех различных рёбер.
+
+\[
+    \boxed{
+        \displaystyle
+        J(E_i,E_j) =
+        \frac{|E_i \cap E_j|}
+             {|E_i \cup E_j|}
+    }
+\]
+
+\bigskip
+
+\begin{figure}[!ht]
+\centering
+
+\begin{minipage}{0.49\linewidth}
+\centering
+
+\resizebox{0.95\linewidth}{!}{
+\begin{tikzpicture}[x=1cm,y=1cm]
+
+\node[anchor=north west,inner sep=0]
+at (0,0) {
+    \includegraphics[width=4.65cm]
+    {harth_jaccard_dynotears.png}
+};
+
+% Номера окон
+\foreach \n in {1,4,8,12,16} {
+    \pgfmathsetmacro{\p}{(\n-0.5)*4.65/16}
+
+    \node[font=\footnotesize,anchor=north]
+    at (\p,-4.70) {\n};
+
+    \node[font=\footnotesize,anchor=east]
+    at (-0.07,-\p) {\n};
+}
+
+% Выделяем диагональные блоки
+\foreach \k in {0,1,2,3} {
+    \pgfmathsetmacro{\a}{\k*4.65/4}
+    \pgfmathsetmacro{\b}{(\k+1)*4.65/4}
+
+    \draw[white,line width=0.8pt]
+    (\a,-\a) rectangle (\b,-\b);
+}
+
+% Подписи осей
+\node[font=\small]
+at (2.325,-5.28) {Номер окна $j$};
+
+\node[font=\small,rotate=90]
+at (-0.67,-2.325) {Номер окна $i$};
+
+% Цветовая шкала
+\node[anchor=south west,inner sep=0]
+at (4.85,-4.65) {
+    \includegraphics[width=0.16cm,height=4.65cm]
+    {harth_jaccard_scale.png}
+};
+
+\node[font=\footnotesize,anchor=west]
+at (5.05,0) {$1$};
+
+\node[font=\footnotesize,anchor=west]
+at (5.05,-2.325) {$0{,}5$};
+
+\node[font=\footnotesize,anchor=west]
+at (5.05,-4.65) {$0$};
+
+\end{tikzpicture}
+}
+\end{minipage}
+\hfill
+\begin{minipage}{0.47\linewidth}
+
+\textbf{Матрица сходства графов}
+
+\medskip
+
+Каждому элементу матрицы соответствует
+значение коэффициента Жаккара
+\[
+    J_{ij}=J(E_i,E_j).
+\]
+
+Окна упорядочены по видам движения.
+
+\begin{itemize}
+    \setlength{\itemsep}{4pt}
+
+    \item \textbf{1--4} --- ходьба.
+
+    \item \textbf{5--8} --- бег.
+
+    \item \textbf{9--12} --- подъём по лестнице.
+
+    \item \textbf{13--16} --- езда на велосипеде сидя.
+\end{itemize}
+
+Элементы главной диагонали
+$J_{ii}=1$ при подсчёте средних
+не учитываются.
+
+\end{minipage}
+
+\caption{Матрица сходства 16 графов, восстановленных
+методом DYNOTEARS. Чем светлее клетка, тем больше
+сходство графов.}
+
+\noindent\textbf{Наблюдение:}
+На матрице сходства выделяются четыре диагональных
+блока размера $4\times4$, каждый из которых соответствует одному виду движения. Внутри этих блоков значения коэффициента Жаккара в среднем выше, чем за их пределами. Кажется наша гипотеза начинает оправдываться одинаковые движения имеют похожую структуру графа.
+
+\end{figure}
+
+\medskip
+
+\clearpage
+\subsection{Результаты сравнения графов}
+\begin{center}
+\textbf{} Посчитаем средний коэффициент Жаккара для пар окон\par\smallskip
+\begin{tabular}{lccc}
 \hline
-Метод & Внутри активности & Между активностями \\
+Метод & Один вид движения & Разные виды движения & Разность \\
 \hline
-VARLiNGAM & $0{,}35$ & $0{,}09$ \\
-PCMCI+ & $0{,}29$ & $0{,}07$ \\
-DYNOTEARS & $0{,}40$ & $0{,}06$ \\
+VARLiNGAM & $0{,}35$ & $0{,}09$ & $0{,}26$ \\
+PCMCI+ & $0{,}29$ & $0{,}07$ & $0{,}22$ \\
+DYNOTEARS & $0{,}40$ & $0{,}06$ & $0{,}34$ \\
 \hline
 \end{tabular}
 \end{center}
 
-Средние рассчитаны по 24 парам разных окон одной активности и 96 парам окон разных активностей. Наибольшая разность средних получена для DYNOTEARS ($0{,}34$). Для ходьбы метод DYNOTEARS выявил связь между осью $x$ бедра в момент $t-2$ и осью $z$ бедра в момент $t$ как минимум в трёх из четырёх окон. Для бега этому же критерию отвечала связь от оси $x$ поясницы в момент $t-1$ к оси $z$ бедра в момент $t$. Эти примеры иллюстрируют повторяемость отдельных рёбер.
+У всех трёх методов графы одного вида движения в среднем более похожи друг на друга. Наибольшая разность средних получена для DYNOTEARS ($0{,}34$).
 
+\subsection{Классификация ходьбы и бега}
+Для каждого окна восстанавливаем причинно-следственный
+граф и при помощи метода ближайшего соседа (1-NN)
+присваиваем ему метку ближайшего графа из обучающей выборки.
+
+Расстояние между графами определяем как евклидово
+расстояние между векторами весов их рёбер.
+
+При классификации окон одного участника используем
+для обучения только окна остальных участников.
+
+\begin{center}
+
+\textbf{Таблица 2.} Качество классификации на данных HARTH
+
+\medskip
+
+\renewcommand{\arraystretch}{1.35}
+
+\begin{tabular}{lcccc}
+\hline
+Метод &
+\shortstack{Верно\\из 140} &
+Accuracy &
+\shortstack{Balanced\\accuracy} &
+Macro $F_1$ \\
+\hline
+
+DirectLiNGAM + 1-NN
+& 126 & 90.0\% & 89.9\% & 89.9\% \\
+
+\textbf{DYNOTEARS + 1-NN}
+& \textbf{135}
+& \textbf{96.4\%}
+& \textbf{96.2\%}
+& \textbf{96.4\%} \\
+
+PCMCI+ + 1-NN
+& 118 & 84.3\% & 85.2\% & 84.2\% \\
+
+Самый частый класс
+& 75 & 53.6\% & 50.0\% & 34.9\% \\
+
+\hline
+\end{tabular}
+\end{center}
+
+\clearpage
+\section{Заключение}
+В записи участника в окнах одного вида движения чаще повторяются одни и те же ребра. Для DYNOTEARS среднее сходство таких графов составило $0{,}40$, а для разных видов движения~--- $0{,}06$. В задаче различения ходьбы и бега метод ближайшего соседа на графах DYNOTEARS верно определил вид движения в 96{,}4\% случаев. Интересно изучить вопрос насколько устойчива предложенная нами классифика
+
+\begingroup\small
+\renewcommand{\refname}{Литература}
+\begin{thebibliography}{9}
+\setlength{\itemsep}{2pt}
+\bibitem{lingam} Shimizu S. et al. A Linear Non-Gaussian Acyclic Model for Causal Discovery. JMLR, 7, 2006.
+\bibitem{direct} Shimizu S. et al. DirectLiNGAM: A Direct Method for Learning a Linear Non-Gaussian Structural Equation Model. JMLR, 12, 2011.
+\bibitem{var} Hyv\"arinen A. et al. Estimation of a Structural Vector Autoregression Model Using Non-Gaussianity. JMLR, 11, 2010.
+\bibitem{notears} Zheng X. et al. DAGs with NO TEARS: Continuous Optimization for Structure Learning. NeurIPS, 2018.
+\bibitem{dyno} Pamfil R. et al. DYNOTEARS: Structure Learning from Time-Series Data. AISTATS, 2020.
+\bibitem{runge} Runge J. Causal Network Reconstruction from Time Series: From Theoretical Assumptions to Practical Estimation. Chaos, 28, 2018.
+\bibitem{pcmci} Runge J. Discovering Contemporaneous and Lagged Causal Relations in Autocorrelated Nonlinear Time Series Datasets. UAI, 2020.
+\bibitem{harth} Logacjov A. et al. HARTH: A Human Activity Recognition Dataset for Machine Learning. Sensors, 21(23), 2021.
+\end{thebibliography}
+\endgroup
 \end{document}
